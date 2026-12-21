@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAP transaction code finder</title>
+<meta name="description" content="Search standard SAP transaction codes for MM, WM, SD, FI and support work by code or plain words, and quiz yourself.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b2430;--muted:#5b6675;--line:#dde2e8;--accent:#1d4ed8;--accent-ink:#fff;--soft:#eef2fd;--good:#0f766e;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#10141b;--card:#18202a;--ink:#e8edf3;--muted:#9aa6b5;--line:#2a3441;--accent:#93b4ff;--accent-ink:#0b1b3f;--soft:#1a2440;--good:#2dd4bf;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:900px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+h1{font-size:1.7rem;margin:0 0 6px}
+.lead{color:var(--muted);margin:0 0 18px;max-width:62ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+input[type=search]{flex:1 1 260px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
+.chip,button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer}
+.chip[aria-pressed=true],button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.count{color:var(--muted);font-size:.9rem;margin:0 0 8px}
+ul.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.list li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:7.5em 1fr auto;gap:12px;align-items:center}
+code{font:600 1.02rem ui-monospace,SFMono-Regular,Menlo,monospace}
+.mod{font-size:.75rem;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.note{display:block;color:var(--muted);font-size:.85rem}
+.copy{padding:4px 10px;font-size:.82rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:22px}
+.qtext{font-size:1.15rem;font-weight:600;margin:4px 0 12px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.choices button{border-radius:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600}
+.choices button.right{background:var(--good);color:var(--card);border-color:var(--good)}
+.choices button.wrong{background:var(--bad);color:var(--card);border-color:var(--bad)}
+.score{color:var(--muted);font-size:.9rem}
+@media (max-width:560px){ul.list li{grid-template-columns:1fr auto}ul.list li .what{grid-column:1/-1}}
+footer{padding:26px 20px 40px;color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>SAP transaction code finder</h1>
+  <p class="lead">Type a code such as <code>MIGO</code> or plain words such as "post goods issue" or "not authorised". Covers standard codes for MM, WM, SD, FI and day-to-day support.</p>
+</header>
+<main>
+  <div class="bar">
+    <label for="q" class="sr" style="position:absolute;left:-999px">Search</label>
+    <input type="search" id="q" placeholder="Code or what you want to do" autocomplete="off" autofocus>
+  </div>
+  <div class="bar" id="mods" role="group" aria-label="Module"></div>
+  <p class="count" id="count" aria-live="polite"></p>
+  <ul class="list" id="list"></ul>
+
+  <section class="card" aria-labelledby="quiz-h">
+    <h2 id="quiz-h" style="font-size:1.1rem;margin:0">Quiz yourself</h2>
+    <p class="qtext" id="qtext"></p>
+    <div class="choices" id="choices"></div>
+    <p class="score" id="score" aria-live="polite"></p>
+    <button class="primary" id="next">Next question</button>
+  </section>
+</main>
+<footer>Standard SAP transaction codes only. Some older codes are replaced in S/4HANA, as noted. Classic WM (LE-WM) is succeeded by Extended Warehouse Management in S/4HANA. Your company's system may also have its own custom transactions.</footer>
+<script src="tcodes.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var mod = "All", right = 0, asked = 0, current = null;
+
+  ["All"].concat(TC.MODULES).forEach(function (m) {
+    var b = document.createElement("button");
+    b.className = "chip"; b.textContent = m; b.setAttribute("aria-pressed", m === "All");
+    b.addEventListener("click", function () {
+      mod = m;
+      Array.prototype.forEach.call($("mods").children, function (x) { x.setAttribute("aria-pressed", x === b); });
+      render();
+    });
+    $("mods").appendChild(b);
+  });
+
+  function render() {
+    var res = TC.search($("q").value, mod), ul = $("list");
+    ul.innerHTML = "";
+    $("count").textContent = res.length + (res.length === 1 ? " transaction" : " transactions");
+    res.forEach(function (t) {
+      var li = document.createElement("li");
+      var c = document.createElement("code"); c.textContent = t.code;
+      var w = document.createElement("div"); w.className = "what";
+      w.textContent = t.text + " ";
+      var m = document.createElement("span"); m.className = "mod"; m.textContent = t.module; w.appendChild(m);
+      if (t.note) { var n = document.createElement("span"); n.className = "note"; n.textContent = t.note; w.appendChild(n); }
+      var b = document.createElement("button"); b.className = "copy"; b.textContent = "Copy";
+      b.setAttribute("aria-label", "Copy " + t.code);
+      b.addEventListener("click", function () {
+        var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1200); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.code).then(done, function () { b.textContent = "Blocked"; });
+      });
+      li.appendChild(c); li.appendChild(w); li.appendChild(b); ul.appendChild(li);
+    });
+  }
+  $("q").addEventListener("input", render);
+
+  function ask() {
+    current = TC.quiz();
+    $("qtext").textContent = "Which transaction: " + current.answer.text.charAt(0).toLowerCase() + current.answer.text.slice(1) + "?";
+    var box = $("choices"); box.innerHTML = "";
+    current.choices.forEach(function (c) {
+      var b = document.createElement("button"); b.textContent = c.code;
+      b.addEventListener("click", function () {
+        if (current.done) return;
+        current.done = true; asked++;
+        if (c === current.answer) right++;
+        Array.prototype.forEach.call(box.children, function (x) {
+          if (x.textContent === current.answer.code) x.className = "right";
+          else if (x === b) x.className = "wrong";
+        });
+        $("score").textContent = (c === current.answer ? "Correct. " : "Not quite: it is " + current.answer.code + ". ") + right + " of " + asked + " right so far.";
+      });
+      box.appendChild(b);
+    });
+  }
+  $("next").addEventListener("click", function () { ask(); $("score").textContent = asked ? right + " of " + asked + " right so far." : ""; });
+
+  render(); ask();
+})();
+</script>
+</body>
+</html>
